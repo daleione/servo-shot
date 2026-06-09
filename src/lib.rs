@@ -55,45 +55,57 @@ mod delegate;
 mod engine;
 mod error;
 mod output;
+mod pool;
 mod render;
 mod request;
 mod target;
 
-pub use cli::Args;
+pub use cli::Cli;
 pub use error::{Error, Result};
 
 use std::time::Instant;
 
+use cli::{Command, ServeArgs, ShotArgs};
 use engine::{serve_loop, Engine};
 use render::render_once;
 use request::RenderReq;
 
-/// Top-level entry point shared by the `servo-shot` binary. Builds the
-/// expensive engine once, then dispatches to either the `--serve` daemon loop
-/// or a single one-shot render described by the CLI args.
-pub fn run(args: Args) -> Result<()> {
-    let t_program = Instant::now();
+/// Top-level entry point shared by the `servo-shot` binary. Dispatches to the
+/// `serve` daemon / worker pool or a single one-shot render.
+pub fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        Some(Command::Serve(serve)) => run_serve(serve),
+        None => run_one_shot(cli.shot),
+    }
+}
 
-    // Build the expensive, page-independent engine once (see [`Engine`]). In
-    // `--serve` mode this setup is amortized across every render; in one-shot
-    // mode it serves the single render described by the CLI args.
-    let engine = Engine::new(args.width, args.height)?;
-
-    // Daemon mode: amortize the setup above across many renders.
-    if args.serve {
-        return serve_loop(
-            &engine.servo,
-            &engine.rendering_context,
-            &engine.webview,
-            &engine.delegate,
-            args.serve_max_renders,
-        );
+/// `serve`: either a single in-process engine (`--workers 1`, the default) or,
+/// for `--workers N`, the N-process pool (see [`pool`]).
+fn run_serve(serve: ServeArgs) -> Result<()> {
+    if serve.workers > 1 {
+        return pool::run_pool(serve.workers, serve.max_renders);
     }
 
-    // One-shot: render the single request described by the CLI args, carrying
-    // the setup laps into the timing breakdown so `--timings` still shows them.
-    let target = args.target.clone().ok_or(Error::MissingTarget)?;
-    let req = RenderReq::from_args(&args, target);
+    // Single in-process engine. Each request resizes the viewport to its own
+    // size, so the initial dimensions here are just a placeholder (the same
+    // 1280x800 defaults a one-shot render starts from).
+    let engine = Engine::new(1280, 800)?;
+    serve_loop(
+        &engine.servo,
+        &engine.rendering_context,
+        &engine.webview,
+        &engine.delegate,
+        serve.max_renders,
+    )
+}
+
+/// One-shot: build the engine, render the single CLI-described request, and
+/// exit. Setup laps flow into the `--timings` breakdown.
+fn run_one_shot(shot: ShotArgs) -> Result<()> {
+    let t_program = Instant::now();
+    let engine = Engine::new(shot.width, shot.height)?;
+    let target = shot.target.clone().ok_or(Error::MissingTarget)?;
+    let req = RenderReq::from_args(&shot, target);
     render_once(
         &engine.servo,
         &engine.rendering_context,

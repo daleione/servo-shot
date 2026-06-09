@@ -36,15 +36,29 @@ The output format is chosen from the `--out` extension: `.png` `.jpg`/`.jpeg`
 
 Run `servo-shot --help` for the full list.
 
-### Daemon mode
+### Daemon mode (`serve`)
 
-`--serve` keeps the engine resident and reads one JSON render request per line
-on stdin, writing one JSON status line per request — amortizing the engine
-setup cost across many renders:
+`servo-shot serve` keeps the engine resident and reads one JSON render request
+per line on stdin, writing one JSON status line per request — amortizing the
+engine setup cost across many renders:
 
 ```sh
-echo '{"target":"https://example.com","out":"a.png"}' | servo-shot --serve
+echo '{"target":"https://example.com","out":"a.png"}' | servo-shot serve
 ```
+
+For parallelism, `--workers N` spawns a pool of N worker processes (each a
+separate Servo engine) with a scheduler that distributes requests and respawns
+workers as they exit:
+
+```sh
+servo-shot serve --workers 8 --max-renders 200 < requests.jsonl > results.jsonl
+```
+
+Each worker is a separate, heavyweight engine, so size `--workers` by available
+**memory** rather than core count. Pool responses come back in **completion
+order, not input order** — add an `"id"` field to each request and it is echoed
+back on the matching response. `--max-renders M` recycles a worker after M
+renders to bound long-run memory growth.
 
 ## License
 

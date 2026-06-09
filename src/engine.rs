@@ -140,13 +140,23 @@ pub(crate) fn serve_loop(
             continue;
         }
         let t_start = Instant::now();
-        let resp = match serde_json::from_str::<RenderReq>(line) {
+        let mut resp = match serde_json::from_str::<RenderReq>(line) {
             Ok(req) => match render_once(servo, rendering_context, webview, delegate, &req, &[], t_start) {
                 Ok((w, h)) => serde_json::json!({ "ok": true, "width": w, "height": h }),
                 Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
             },
             Err(e) => serde_json::json!({ "ok": false, "error": format!("bad request json: {e}") }),
         };
+        // Echo back an `id` field if the request carried one, so a caller (or
+        // the `--workers` pool, whose responses are out of order) can correlate
+        // the response with its request.
+        if let Some(id) = serde_json::from_str::<serde_json::Value>(line)
+            .ok()
+            .and_then(|mut v| v.get_mut("id").map(serde_json::Value::take))
+            && let Some(obj) = resp.as_object_mut()
+        {
+            obj.insert("id".to_string(), id);
+        }
         // One response line, flushed immediately so the caller never blocks.
         // Servo's own logging goes to stderr, so stdout carries only responses.
         {

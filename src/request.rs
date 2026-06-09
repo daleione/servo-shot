@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 
-use crate::cli::Args;
+use crate::cli::ShotArgs;
 
 /// The parameters of one render. See the module docs for how it is sourced
 /// (CLI args vs. JSON) and why the defaults mirror the CLI flags.
@@ -58,8 +58,8 @@ fn d_quiet_ms() -> u64 { 1200 }
 
 impl RenderReq {
     /// Build the single request described by the one-shot CLI args. `target` is
-    /// required outside `--serve` mode; the caller guarantees it is `Some`.
-    pub(crate) fn from_args(a: &Args, target: String) -> Self {
+    /// required for a one-shot render; the caller guarantees it is `Some`.
+    pub(crate) fn from_args(a: &ShotArgs, target: String) -> Self {
         RenderReq {
             target,
             out: a.out.clone(),

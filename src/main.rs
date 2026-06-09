@@ -3,8 +3,8 @@
 
 use clap::Parser;
 
-use servo_shot::{run, Args, Result};
+use servo_shot::{run, Cli, Result};
 
 fn main() -> Result<()> {
-    run(Args::parse())
+    run(Cli::parse())
 }
